@@ -33,6 +33,7 @@ python3 mtg-foreign-signed-finder.py "Sol Ring" --site tcg --max-products 5
 python3 mtg-foreign-signed-finder.py "Gala Greeters" --site cardkingdom -l zh --nonfoil
 python3 mtg-foreign-signed-finder.py "Demonic Tutor" --signed --cardmarket      # also Cardmarket
 python3 mtg-foreign-signed-finder.py "Sol Ring" --site cm -l jp --foil            # Cardmarket only
+python3 mtg-foreign-signed-finder.py -f mydeck.txt --signed                      # every card in a decklist
 python3 mtg-foreign-signed-finder.py "Lightning Bolt" --signed                # signed cards in any language
 python3 mtg-foreign-signed-finder.py "Lightning Bolt" -l en,jp --signed --foil  # signed English or Japanese foils
 ```
@@ -45,6 +46,18 @@ python3 mtg-foreign-signed-finder.py "Lightning Bolt" -l en,jp --signed --foil  
 - Double-faced cards: use the front face name (both sites list them that way), e.g. `Delver of Secrets`.
 - Split cards match either half, e.g. `Fire` finds `Fire // Ice`.
 - `--fuzzy` loosens matching to "name contains the query".
+
+### Decklists (batch search)
+- `--file` / `-f` searches every card in a decklist instead of one name: `-f mydeck.txt`. All other filters apply to every card, e.g. `-f mydeck.txt -l fr --signed`.
+- Supported formats:
+  - **Text** (`.txt` or anything else): Arena, MTGO, Moxfield, Archidekt and similar exports. Lines like `4 Lightning Bolt`, `4x Lightning Bolt`, `Lightning Bolt` or `1 Lightning Bolt (M11) 149 *F*` all work. Set codes, collector numbers, foil markers like `*F*`, `[SET]`, `#tags` and Moxfield `^tags^` are ignored. Section headings (`Deck`, `Sideboard`, `Commander`, `Companion`, `Maybeboard`, `// Sideboard`...) and MTGO's `SB:` prefix are understood. `Tokens` and Arena's `About` block are skipped, and lines starting with `#` or `//` are comments.
+  - **CSV / TSV** (`.csv`, `.tsv`): exports from Moxfield, ManaBox, Deckbox, TCGplayer and similar. The card column is found by name (`Name`, `Card Name`, `Card`...), the quantity column too (`Count`, `Quantity`, `Qty`...). Commas, semicolons and tabs all work.
+  - **MTGO `.dek`** files.
+- The same card in several sections (e.g. main deck and sideboard) is searched once, with the quantities added up.
+- Basic lands (including snow-covered ones and Wastes) are skipped.
+- Double-faced and split cards are searched by their front face, so `Delver of Secrets // Insectile Aberration` becomes `Delver of Secrets`.
+- Each card gets its own `# [3/23] Lightning Bolt (x4)` heading, then the usual per-site results. At the end, a summary lists which cards had results on which site and which had none. A card whose search hit an error is listed separately so you can re-run it on its own.
+- TCGplayer checks every printing one by one, so a whole deck takes a while (a 60-card deck is often 10 minutes or more). `--max-products` makes it faster, `--site ck` is near-instant.
 
 ### Site selection
 - `--site all` (default) searches TCGplayer and Card Kingdom.
@@ -191,6 +204,7 @@ python3 mtg-foreign-signed-finder-zh.py "Sol Ring" --site tcg --max-products 5
 python3 mtg-foreign-signed-finder-zh.py "Gala Greeters" --site cardkingdom -l 中文 --nonfoil
 python3 mtg-foreign-signed-finder-zh.py "Demonic Tutor" --signed --cardmarket   # 加上 Cardmarket
 python3 mtg-foreign-signed-finder-zh.py "Sol Ring" --site cm -l 日语 --foil      # 只查 Cardmarket
+python3 mtg-foreign-signed-finder-zh.py -f mydeck.txt --signed                 # 批量查整个卡表
 python3 mtg-foreign-signed-finder-zh.py "Lightning Bolt" --signed               # 任何语言的签名卡
 python3 mtg-foreign-signed-finder-zh.py "Lightning Bolt" -l 英语,日语 --signed --foil  # 英语或日语的签名闪
 ```
@@ -203,6 +217,18 @@ python3 mtg-foreign-signed-finder-zh.py "Lightning Bolt" -l 英语,日语 --sign
 - 双面牌用正面的名字（两家网站都是这样列的），例如 `Delver of Secrets`。
 - 分体牌输入任意一半都能匹配，例如 `Fire` 能找到 `Fire // Ice`。
 - `--fuzzy` 放宽为"名称包含输入内容即可"。
+
+#### 卡表（批量查询）
+- `--file` / `-f` 用来代替单个牌名，批量查一个卡表里的所有卡：`-f mydeck.txt`。其他过滤条件会作用到每一张卡，例如 `-f mydeck.txt -l 法语 --signed`。
+- 支持的格式：
+  - **文本**（`.txt` 或其他后缀）：Arena、MTGO、Moxfield、Archidekt 等导出的卡表。`4 Lightning Bolt`、`4x Lightning Bolt`、`Lightning Bolt`、`1 Lightning Bolt (M11) 149 *F*` 这几种写法都可以。系列代码、收藏编号、`*F*` 这类闪卡标记、`[SET]`、`#标签` 和 Moxfield 的 `^标签^` 会被忽略。能识别分区标题（`Deck`、`Sideboard`、`Commander`、`Companion`、`Maybeboard`、`// Sideboard` 等）和 MTGO 的 `SB:` 前缀。`Tokens` 分区和 Arena 的 `About` 部分会跳过，`#` 或 `//` 开头的行当作注释。
+  - **CSV / TSV**（`.csv`、`.tsv`）：Moxfield、ManaBox、Deckbox、TCGplayer 等导出的表格。按列名找牌名列（`Name`、`Card Name`、`Card` 等）和数量列（`Count`、`Quantity`、`Qty` 等）。逗号、分号、Tab 分隔都可以。
+  - **MTGO 的 `.dek`** 文件。
+- 同一张卡出现在多个分区（比如主牌和备牌）只查一次，数量会加在一起。
+- 基本地（包括雪境基本地和 Wastes）会跳过。
+- 双面牌和分体牌按正面名字查，`Delver of Secrets // Insectile Aberration` 会按 `Delver of Secrets` 查。
+- 每张卡有一个 `# [3/23] Lightning Bolt（4 张）` 这样的标题，下面是平常的各网站结果。最后有一份汇总：哪些卡在哪家有结果、哪些没结果。查询出错的卡会单独列出来，方便单独再查。
+- TCGplayer 要逐个版本查，整副牌会比较久（60 张的套牌常常要 10 分钟以上）。加 `--max-products` 能快一些，`--site ck` 几乎是秒出。
 
 #### 选择网站
 - `--site all`（默认）查 TCGplayer 和 Card Kingdom。

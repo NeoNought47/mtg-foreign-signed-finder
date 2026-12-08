@@ -268,7 +268,7 @@ def run_tcg(name, args):
     print(f"=== TCGplayer：找到 {len(products)} 个匹配的版本，逐个查挂单 ===")
     if not products:
         print("没找到。检查牌名拼写（用英文名），或加 --fuzzy。")
-        return
+        return 0
 
     if args.debug:  # 不加语言过滤看一页，核对语言字段的真实取值
         sample = tcg_listings(s, products[0]["id"], None, args.delay, max_pages=1)
@@ -332,6 +332,7 @@ def run_tcg(name, args):
                   f"  [{x.get('sellerName', '')}]\n        \"{listing_title(x)}\"")
     progress("")
     print(f"\nTCGplayer 小结：{len(products)} 个版本里，{found} 个有符合条件的挂单。")
+    return found
 
 
 # ---------------- Card Kingdom ----------------
@@ -357,7 +358,7 @@ def run_ck(name, args):
     print(f"\n{describe_search('Card Kingdom', name, args)}")
     if args.signed == "signed":
         print("Card Kingdom 不卖签名卡，跳过。")
-        return
+        return 0
     items = ck_load(args.cache_hours)
     matches = [it for it in items if name_matches(name, it.get("name", ""), args.fuzzy)]
     print(f"=== Card Kingdom：价格表里有 {len(matches)} 条匹配 ===")
@@ -385,7 +386,7 @@ def run_ck(name, args):
             foreign.append((code, is_foil, it))
     if not foreign:
         print("没有符合条件的版本（语言按版本描述判断）。")
-        return
+        return 0
     for code, is_foil, it in foreign:
         var = f" ({it['variation']})" if it.get("variation") else ""
         print(f"\n[{it.get('edition')}] {it.get('name')}{var}")
@@ -393,6 +394,7 @@ def run_ck(name, args):
         print(f"    {code} {pad(LANGS[code][1], 12)} {'闪' if is_foil else '平'}"
               f"  售价 ${it.get('price_retail')}   库存 {it.get('qty_retail')}")
     print(f"\nCard Kingdom 小结：{len(foreign)} 条符合条件的版本。")
+    return len(foreign)
 
 
 # ---------------- Cardmarket ----------------
@@ -465,14 +467,14 @@ def run_cm(name, args):
     usable = [c for c in args.langs if c in CM_LANG_ID]
     if not usable:
         print("Cardmarket 没有这些语言的筛选，跳过。")
-        return
+        return 0
     products = cached_json(CM_PRODUCTS_URL, "cm_products.json", args.cache_hours,
                            "下载 Cardmarket 商品目录（文件较大，会缓存）...")["products"]
     matches = [p for p in products if name_matches(name, p.get("name", ""), args.fuzzy)
                and not p.get("name", "").startswith("Art Series:")]  # art cards, not playable
     if not matches:
         print("没找到。检查牌名拼写（用英文名），或加 --fuzzy。")
-        return
+        return 0
     guide = cached_json(CM_PRICES_URL, "cm_price_guide.json", args.cache_hours,
                         "下载 Cardmarket 价格指导（文件较大，会缓存）...")
     prices = {g["idProduct"]: g for g in guide.get("priceGuides", [])}
@@ -512,6 +514,145 @@ def run_cm(name, args):
             label = f"{code} {LANGS[code][1]}：" if code else ""
             print(f"    {label}{cm_link(pid, code, args)}")
     print(f"\nCardmarket 小结：列出 {len(matches)} 个版本（打开链接查看有没有货）。")
+    return len(matches)
+
+
+MSG_CSV_NO_NAME = "CSV 里找不到牌名那一列。现有的列：{cols}"
+# ---------------- decklists ----------------
+BASIC_LANDS = {"plains", "island", "swamp", "mountain", "forest", "wastes",
+               "snow-covered plains", "snow-covered island", "snow-covered swamp",
+               "snow-covered mountain", "snow-covered forest"}
+# Section headings used by Arena, MTGO, Moxfield and friends
+SECTIONS = {"deck", "main", "maindeck", "mainboard", "main deck", "sideboard", "side",
+            "commander", "commanders", "companion", "maybeboard", "maybe", "considering",
+            "tokens", "about", "attractions", "stickers", "planes", "schemes"}
+SKIP_SECTIONS = {"tokens", "about"}
+CSV_NAME_COLS = ("name", "card name", "card", "cardname", "card_name")
+CSV_QTY_COLS = ("count", "quantity", "qty", "amount", "copies", "number")
+
+
+def clean_card_name(s: str) -> str:
+    """'Lightning Bolt (M11) 149 *F*' -> 'Lightning Bolt'; 'Fire // Ice' -> 'Fire'"""
+    s = re.sub(r"\^[^^]*\^", "", s)                              # Moxfield tags ^Tag^
+    s = re.sub(r"\s+#\S+", "", s)                                # #tags
+    s = re.sub(r"\s+\*[A-Za-z]+\*", "", s)                       # *F* *E* foil markers
+    s = re.sub(r"\s*\[[^\]]*\]", "", s)                          # [SET]
+    s = re.sub(r"\s+\([A-Za-z0-9_-]{2,8}\)(\s+\S+)?\s*$", "", s)  # (SET) 123
+    s = s.split(" // ")[0]                                       # double-faced / split: front face
+    return " ".join(s.split())
+
+
+def _parse_txt(text):
+    cards, section = [], "deck"
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("//"):  # '// Sideboard' style headings and comments
+            word = line.lstrip("/ ").lower().rstrip(":")
+            if word in SECTIONS:
+                section = word
+            continue
+        if line.lower().rstrip(":") in SECTIONS:
+            section = line.lower().rstrip(":")
+            continue
+        if section in SKIP_SECTIONS:
+            continue
+        if line.upper().startswith("SB:"):  # MTGO sideboard prefix
+            line = line[3:].strip()
+        m = re.match(r"^(\d+)\s*[xX]?\s+(.+)$", line)
+        qty, name = (int(m.group(1)), m.group(2)) if m else (1, line)
+        cards.append((clean_card_name(name), qty))
+    return cards
+
+
+def _parse_csv(text, delimiter=None):
+    import csv
+    import io
+    if delimiter is None:
+        try:
+            delimiter = csv.Sniffer().sniff(text[:4096], delimiters=",;\t").delimiter
+        except csv.Error:
+            delimiter = ","
+    rows = csv.DictReader(io.StringIO(text), delimiter=delimiter)
+    cols = {c.strip().lower(): c for c in (rows.fieldnames or [])}
+    name_col = next((cols[c] for c in CSV_NAME_COLS if c in cols), None)
+    qty_col = next((cols[c] for c in CSV_QTY_COLS if c in cols), None)
+    if not name_col:
+        raise ValueError(MSG_CSV_NO_NAME.format(cols=", ".join(rows.fieldnames or [])))
+    cards = []
+    for row in rows:
+        name = (row.get(name_col) or "").strip()
+        if not name:
+            continue
+        try:
+            qty = int(float(row.get(qty_col) or 1)) if qty_col else 1
+        except ValueError:
+            qty = 1
+        cards.append((clean_card_name(name), qty))
+    return cards
+
+
+def _parse_dek(text):
+    """MTGO .dek: <Cards Quantity="4" Sideboard="false" Name="Lightning Bolt" ... />"""
+    cards = []
+    for tag in re.findall(r"<Cards\b[^>]*>", text):
+        attrs = dict(re.findall(r'(\w+)="([^"]*)"', tag))
+        if attrs.get("Name"):
+            cards.append((clean_card_name(html.unescape(attrs["Name"])), int(attrs.get("Quantity") or 1)))
+    return cards
+
+
+def parse_decklist(path):
+    """Read a decklist file -> ([(name, total qty)], [skipped basic lands]). Order kept, duplicates merged."""
+    p = Path(path).expanduser()
+    text = p.read_text(encoding="utf-8-sig", errors="replace")
+    suffix = p.suffix.lower()
+    if suffix == ".dek" or "<Cards " in text[:5000]:
+        found = _parse_dek(text)
+    elif suffix in (".csv", ".tsv"):
+        found = _parse_csv(text, "\t" if suffix == ".tsv" else None)
+    else:
+        found = _parse_txt(text)
+    merged, skipped = {}, []
+    for name, qty in found:
+        if not name:
+            continue
+        if name.lower() in BASIC_LANDS:
+            if name not in skipped:
+                skipped.append(name)
+            continue
+        key = name.lower()
+        if key in merged:
+            merged[key] = (merged[key][0], merged[key][1] + qty)
+        else:
+            merged[key] = (name, qty)
+    return list(merged.values()), skipped
+
+
+def search_card(name, args):
+    """Run every selected site for one card. Returns {site: count, "errors": [...]}."""
+    r = {"errors": []}
+    if args.site in ("all", "tcg"):
+        try:
+            r["tcg"] = run_tcg(name, args)
+        except Exception as e:
+            progress("")
+            print(f"TCGplayer 出错：{e}", file=sys.stderr)
+            r["errors"].append("tcg")
+    if args.site in ("all", "ck"):
+        try:
+            r["ck"] = run_ck(name, args)
+        except Exception as e:
+            print(f"Card Kingdom 出错：{e}", file=sys.stderr)
+            r["errors"].append("ck")
+    if args.site == "cm" or args.cardmarket:
+        try:
+            r["cm"] = run_cm(name, args)
+        except Exception as e:
+            print(f"Cardmarket 出错：{e}", file=sys.stderr)
+            r["errors"].append("cm")
+    return r
 
 
 # ---------------- main ----------------
@@ -521,7 +662,10 @@ def main():
         description="查万智牌在 TCGplayer / Card Kingdom 的外语版本",
         epilog=f"语言代码: {lang_help}  zh=简繁中文都要。"
                "也接受 ja/ko/es/de/fr 等常见缩写、英文全名和中文名（如 法语、日文），大小写不限。")
-    ap.add_argument("name", help="牌的英文名，例如 \"Lightning Bolt\"")
+    ap.add_argument("name", nargs="?", help="牌的英文名，例如 \"Lightning Bolt\"（批量查卡表用 --file）")
+    ap.add_argument("--file", "-f", metavar="卡表文件",
+                    help="批量查一个卡表文件里的所有卡，代替单个牌名："
+                         "Arena/MTGO/Moxfield 文本（.txt）、CSV/TSV 导出，或 MTGO 的 .dek")
     ap.add_argument("--site", default="all",
                     choices=["all", "tcg", "tcgplayer", "ck", "cardkingdom", "cm", "cardmarket"],
                     help="只查某一家，默认查 TCGplayer 和 Card Kingdom；cm/cardmarket = 只查 Cardmarket")
@@ -552,22 +696,48 @@ def main():
     if args.langs is None:  # --signed means any language; otherwise foreign only
         args.langs = list(LANGS) if args.signed == "signed" else list(FOREIGN)
 
-    if args.site in ("all", "tcg"):
-        try:
-            run_tcg(args.name, args)
-        except Exception as e:
-            progress("")
-            print(f"TCGplayer 出错：{e}", file=sys.stderr)
-    if args.site in ("all", "ck"):
-        try:
-            run_ck(args.name, args)
-        except Exception as e:
-            print(f"Card Kingdom 出错：{e}", file=sys.stderr)
-    if args.site == "cm" or args.cardmarket:
-        try:
-            run_cm(args.name, args)
-        except Exception as e:
-            print(f"Cardmarket 出错：{e}", file=sys.stderr)
+    if args.file and args.name:
+        ap.error("牌名和 --file 只能二选一")
+    if not args.file and not args.name:
+        ap.error("请输入牌名，或者用 --file 指定卡表")
+    if not args.file:
+        search_card(args.name, args)
+        return
+
+    try:
+        cards, skipped = parse_decklist(args.file)
+    except (OSError, ValueError) as e:
+        ap.error("读不了卡表：{e}".format(e=e))
+    if not cards:
+        ap.error("{path} 里没找到卡".format(path=args.file))
+    print(f"卡表 {args.file}：要查 {len(cards)} 张卡。"
+          + (" 跳过基本地：" + "、".join(skipped) + "。" if skipped else ""))
+    print("TCGplayer 要逐个版本查，整副牌会比较久。")
+    results = []
+    for i, (name, qty) in enumerate(cards, 1):
+        print(f"\n{'#' * 70}\n# [{i}/{len(cards)}] {name}" + (f"（{qty} 张）" if qty > 1 else ""))
+        results.append((name, qty, search_card(name, args)))
+
+    print(f"\n{'=' * 70}\n批量汇总：共 {len(cards)} 张卡")
+    if args.site == "cm":  # Cardmarket 只给链接，没法确认有没有货
+        print("每张卡的 Cardmarket 链接都在上面了，打开链接查看有没有货。")
+        return
+    hits = [(n, q, r) for n, q, r in results if r.get("tcg") or r.get("ck")]
+    misses = [n for n, q, r in results if not (r.get("tcg") or r.get("ck")) and not r.get("errors")]
+    errs = [n for n, q, r in results if r.get("errors") and not (r.get("tcg") or r.get("ck"))]
+    if hits:
+        print(f"\n有结果的 {len(hits)} 张：")
+        for name, qty, r in hits:
+            parts = []
+            if r.get("tcg"):
+                parts.append(f"TCGplayer {r['tcg']} 个版本")
+            if r.get("ck"):
+                parts.append(f"Card Kingdom {r['ck']} 个版本")
+            print(f"  {name}：" + "，".join(parts))
+    if misses:
+        print(f"\n没结果的 {len(misses)} 张：" + "、".join(misses))
+    if errs:
+        print(f"\n出错的 {len(errs)} 张：" + "、".join(errs) + "（可以单独再查一次）")
 
 
 if __name__ == "__main__":
