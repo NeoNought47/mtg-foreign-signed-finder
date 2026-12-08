@@ -13,30 +13,116 @@ Two scripts with identical features:
 
 Plus `mtg-foreign-signed-watch.py`, which keeps watching for cards that aren't for sale yet and notifies you when they show up. See [Watching cards](#watching-cards).
 
-## Install
+## Getting started
 
-Requires Python 3.8+ and `requests`:
+No command-line experience needed. You only do steps 1 to 4 once.
+
+**1. Open a terminal.**
+- Mac: press `Cmd + Space`, type `Terminal`, press Enter.
+- Windows: press the Windows key, type `PowerShell`, press Enter. On Windows, type `python` wherever this guide says `python3`.
+
+**2. Check that Python is installed.** Type this and press Enter:
 
 ```bash
-pip install requests
+python3 --version
+```
+
+If it prints something like `Python 3.12.1`, you're set. If it says the command isn't found, install Python from [python.org/downloads](https://www.python.org/downloads/) (on Windows, tick "Add python.exe to PATH" in the installer), then open a new terminal window.
+
+**3. Download this project.** Either click the green **Code** button on GitHub, choose **Download ZIP** and unzip it, or run:
+
+```bash
 git clone https://github.com/NeoNought47/mtg-foreign-signed-finder.git
-cd mtg-foreign-signed-finder
 ```
 
-## Quick start
+**4. Install the one library it needs:**
 
 ```bash
-python3 mtg-foreign-signed-finder.py "Lightning Bolt"                      # every non-English printing on both sites
-python3 mtg-foreign-signed-finder.py "Simic Signet" -l fr --foil           # French foils only
-python3 mtg-foreign-signed-finder.py "Sol Ring" -l fr,de,jp                # French, German or Japanese
-python3 mtg-foreign-signed-finder.py "Sol Ring" --site tcg --max-products 5
-python3 mtg-foreign-signed-finder.py "Gala Greeters" --site cardkingdom -l zh --nonfoil
-python3 mtg-foreign-signed-finder.py "Demonic Tutor" --signed --cardmarket      # also Cardmarket
-python3 mtg-foreign-signed-finder.py "Sol Ring" --site cm -l jp --foil            # Cardmarket only
-python3 mtg-foreign-signed-finder.py -f mydeck.txt --signed                      # every card in a decklist
-python3 mtg-foreign-signed-finder.py "Lightning Bolt" --signed                # signed cards in any language
-python3 mtg-foreign-signed-finder.py "Lightning Bolt" -l en,jp --signed --foil  # signed English or Japanese foils
+python3 -m pip install requests
 ```
+
+**5. Go into the project folder** (do this every time you open a new terminal). Type `cd ` (with a space after it), drag the project folder from Finder or Explorer into the terminal window, then press Enter:
+
+```bash
+cd ~/Downloads/mtg-foreign-signed-finder
+```
+
+Now you can run the examples below. Copy one, change the card name, press Enter.
+
+## Common examples
+
+The English script is `mtg-foreign-signed-finder.py`. Swap in `mtg-foreign-signed-finder-zh.py` for Chinese output.
+
+**Look up one card** (every non-English printing on TCGplayer and Card Kingdom):
+
+```bash
+python3 mtg-foreign-signed-finder.py "Lightning Bolt"
+```
+
+**Only certain languages:**
+
+```bash
+python3 mtg-foreign-signed-finder.py "Sol Ring" -l jp            # Japanese only
+python3 mtg-foreign-signed-finder.py "Sol Ring" -l fr,de,jp      # French, German or Japanese
+python3 mtg-foreign-signed-finder.py "Counterspell" -l zh        # Simplified or Traditional Chinese
+```
+
+**Only foils, or only non-foils:**
+
+```bash
+python3 mtg-foreign-signed-finder.py "Simic Signet" -l fr --foil
+python3 mtg-foreign-signed-finder.py "Sol Ring" -l jp --nonfoil
+```
+
+**Signed cards** (any language, English included):
+
+```bash
+python3 mtg-foreign-signed-finder.py "Demonic Tutor" --signed
+python3 mtg-foreign-signed-finder.py "Demonic Tutor" --signed -l fr     # signed French only
+python3 mtg-foreign-signed-finder.py "Lightning Bolt" --signed --foil   # signed foils
+```
+
+**Pick the sites:**
+
+```bash
+python3 mtg-foreign-signed-finder.py "Sol Ring" --site tcg           # TCGplayer only
+python3 mtg-foreign-signed-finder.py "Sol Ring" --site ck            # Card Kingdom only (fast)
+python3 mtg-foreign-signed-finder.py "Sol Ring" --cardmarket         # also Cardmarket (links only)
+```
+
+**A whole decklist.** Export your deck from Arena, MTGO, Moxfield, ManaBox and so on, save it as a file, then:
+
+```bash
+python3 mtg-foreign-signed-finder.py -f mydeck.txt
+python3 mtg-foreign-signed-finder.py -f mydeck.txt --signed
+python3 mtg-foreign-signed-finder.py -f ~/Downloads/moxfield_export.csv -l jp
+```
+
+**Save the results to a file** instead of reading them in the terminal:
+
+```bash
+python3 mtg-foreign-signed-finder.py -f mydeck.txt --signed > results.txt
+```
+
+**Watch for cards that aren't for sale yet** (Mac only, see [Watching cards](#watching-cards)):
+
+```bash
+python3 mtg-foreign-signed-watch.py add "Demonic Tutor" -l fr --signed   # wait for a signed French one
+python3 mtg-foreign-signed-watch.py add -f wishlist.txt -l jp            # watch every card on a list
+python3 mtg-foreign-signed-watch.py list                                 # what you're watching
+python3 mtg-foreign-signed-watch.py schedule 09:00                       # check every day at 9:00
+python3 mtg-foreign-signed-watch.py report                               # what the last check found
+python3 mtg-foreign-signed-watch.py remove 3                             # stop watching number 3
+```
+
+**Tips**
+- Put the card name in quotes, especially when it has spaces or a comma: `"Liliana, Dreadhorde General"`.
+- Use the card's **English** name. Capital letters don't matter.
+- To get a file's path, drag the file into the terminal window instead of typing it.
+- Press the **Up arrow** to bring back the last command, edit it, and press Enter again.
+- Press `Ctrl + C` to stop a search that's taking too long.
+- Add `-h` to any script to see all of its options: `python3 mtg-foreign-signed-finder.py -h`.
+- Searches over many TCGplayer printings take time. Add `--max-products 10` to check only the 10 most relevant printings.
 
 ## Features
 
@@ -186,30 +272,116 @@ How it works:
 
 另外还有 `mtg-foreign-signed-watch.py`，用来蹲现在还没货的卡，有货时通知你。见 [蹲卡](#蹲卡)。
 
-### 安装
+### 开始使用
 
-需要 Python 3.8+ 和 `requests`：
+不会命令行也没关系，照着做就行。第 1 到 4 步只需要做一次。
+
+**1. 打开终端。**
+- Mac：按 `Cmd + 空格`，输入 `Terminal`（或"终端"），回车。
+- Windows：按 Windows 键，输入 `PowerShell`，回车。Windows 上下面所有的 `python3` 都改成 `python`。
+
+**2. 确认装了 Python。** 输入下面这行，回车：
 
 ```bash
-pip install requests
+python3 --version
+```
+
+如果显示类似 `Python 3.12.1` 就没问题。如果提示找不到命令，去 [python.org/downloads](https://www.python.org/downloads/) 下载安装（Windows 安装时记得勾选 "Add python.exe to PATH"），装完重新打开一个终端窗口。
+
+**3. 下载这个项目。** 可以在 GitHub 页面点绿色的 **Code** 按钮，选 **Download ZIP** 再解压；或者运行：
+
+```bash
 git clone https://github.com/NeoNought47/mtg-foreign-signed-finder.git
-cd mtg-foreign-signed-finder
 ```
 
-### 快速上手
+**4. 安装它需要的一个库：**
 
 ```bash
-python3 mtg-foreign-signed-finder-zh.py "Lightning Bolt"                     # 两家网站所有外语版本
-python3 mtg-foreign-signed-finder-zh.py "Simic Signet" -l 法语 --foil        # 只看法语闪
-python3 mtg-foreign-signed-finder-zh.py "Sol Ring" -l fr,de,jp               # 法语、德语、日语之一
-python3 mtg-foreign-signed-finder-zh.py "Sol Ring" --site tcg --max-products 5
-python3 mtg-foreign-signed-finder-zh.py "Gala Greeters" --site cardkingdom -l 中文 --nonfoil
-python3 mtg-foreign-signed-finder-zh.py "Demonic Tutor" --signed --cardmarket   # 加上 Cardmarket
-python3 mtg-foreign-signed-finder-zh.py "Sol Ring" --site cm -l 日语 --foil      # 只查 Cardmarket
-python3 mtg-foreign-signed-finder-zh.py -f mydeck.txt --signed                 # 批量查整个卡表
-python3 mtg-foreign-signed-finder-zh.py "Lightning Bolt" --signed               # 任何语言的签名卡
-python3 mtg-foreign-signed-finder-zh.py "Lightning Bolt" -l 英语,日语 --signed --foil  # 英语或日语的签名闪
+python3 -m pip install requests
 ```
+
+**5. 进入项目文件夹**（每次打开新终端都要做）。先输入 `cd `（后面带一个空格），然后把项目文件夹从访达或资源管理器拖进终端窗口，回车：
+
+```bash
+cd ~/Downloads/mtg-foreign-signed-finder
+```
+
+现在就可以用下面的例子了：复制一条，改成你要的牌名，回车。
+
+### 常用例子
+
+中文版脚本是 `mtg-foreign-signed-finder-zh.py`，英文版是 `mtg-foreign-signed-finder.py`，用法完全一样。
+
+**查一张卡**（TCGplayer 和 Card Kingdom 上所有外语版本）：
+
+```bash
+python3 mtg-foreign-signed-finder-zh.py "Lightning Bolt"
+```
+
+**只看某些语言：**
+
+```bash
+python3 mtg-foreign-signed-finder-zh.py "Sol Ring" -l 日语             # 只看日语
+python3 mtg-foreign-signed-finder-zh.py "Sol Ring" -l 法语,德语,日语    # 法语、德语或日语
+python3 mtg-foreign-signed-finder-zh.py "Counterspell" -l 中文         # 简体或繁体中文
+```
+
+**只看闪卡，或只看平卡：**
+
+```bash
+python3 mtg-foreign-signed-finder-zh.py "Simic Signet" -l 法语 --foil
+python3 mtg-foreign-signed-finder-zh.py "Sol Ring" -l 日语 --nonfoil
+```
+
+**签名卡**（任意语言，包括英文）：
+
+```bash
+python3 mtg-foreign-signed-finder-zh.py "Demonic Tutor" --signed
+python3 mtg-foreign-signed-finder-zh.py "Demonic Tutor" --signed -l 法语    # 只要法语签名的
+python3 mtg-foreign-signed-finder-zh.py "Lightning Bolt" --signed --foil    # 签名闪
+```
+
+**选择网站：**
+
+```bash
+python3 mtg-foreign-signed-finder-zh.py "Sol Ring" --site tcg         # 只查 TCGplayer
+python3 mtg-foreign-signed-finder-zh.py "Sol Ring" --site ck          # 只查 Card Kingdom（很快）
+python3 mtg-foreign-signed-finder-zh.py "Sol Ring" --cardmarket       # 加上 Cardmarket（只给链接）
+```
+
+**查整个卡表。** 从 Arena、MTGO、Moxfield、ManaBox 等导出卡表存成文件，然后：
+
+```bash
+python3 mtg-foreign-signed-finder-zh.py -f mydeck.txt
+python3 mtg-foreign-signed-finder-zh.py -f mydeck.txt --signed
+python3 mtg-foreign-signed-finder-zh.py -f ~/Downloads/moxfield_export.csv -l 日语
+```
+
+**把结果存到文件里**，不在终端里看：
+
+```bash
+python3 mtg-foreign-signed-finder-zh.py -f mydeck.txt --signed > 结果.txt
+```
+
+**蹲现在还没货的卡**（只支持 Mac，详见 [蹲卡](#蹲卡)）：
+
+```bash
+python3 mtg-foreign-signed-watch.py --zh add "Demonic Tutor" -l 法语 --signed   # 蹲法语签名的
+python3 mtg-foreign-signed-watch.py --zh add -f wishlist.txt -l 日语            # 蹲一个清单里的所有卡
+python3 mtg-foreign-signed-watch.py --zh list                                   # 看看在蹲什么
+python3 mtg-foreign-signed-watch.py --zh schedule 09:00                         # 每天 9 点自动检查
+python3 mtg-foreign-signed-watch.py --zh report                                 # 上次检查查到了什么
+python3 mtg-foreign-signed-watch.py --zh remove 3                               # 不蹲 3 号了
+```
+
+**小技巧**
+- 牌名要加引号，特别是有空格或逗号的：`"Liliana, Dreadhorde General"`。
+- 用牌的**英文名**，大小写无所谓。
+- 要输入文件路径时，直接把文件拖进终端窗口，不用手打。
+- 按**向上方向键**可以调出上一条命令，改一改再回车。
+- 查得太久想停下来，按 `Ctrl + C`。
+- 任何脚本后面加 `-h` 可以看所有参数：`python3 mtg-foreign-signed-finder-zh.py -h`。
+- TCGplayer 版本多的牌查得慢，加 `--max-products 10` 只查最相关的 10 个版本。
 
 ### 功能
 
