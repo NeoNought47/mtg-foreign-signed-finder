@@ -139,6 +139,7 @@ If a card isn't for sale today, `mtg-foreign-signed-watch.py` can check for you 
 ```bash
 python3 mtg-foreign-signed-watch.py add "Demonic Tutor" -l fr --signed   # French signed Demonic Tutor
 python3 mtg-foreign-signed-watch.py add "Sol Ring" -l jp,de --foil        # Japanese or German foil Sol Ring
+python3 mtg-foreign-signed-watch.py add -f mydeck.txt -l fr --signed      # every card in a decklist
 python3 mtg-foreign-signed-watch.py list                                  # what you're watching
 python3 mtg-foreign-signed-watch.py schedule 09:00                        # check every day at 9:00
 ```
@@ -146,8 +147,9 @@ python3 mtg-foreign-signed-watch.py schedule 09:00                        # chec
 | Command | What it does |
 | --- | --- |
 | `add NAME [filters]` | Add a card. Takes the same `-l`, `--foil`/`--nonfoil`, `--signed`/`--unsigned`, `--site`, `--fuzzy`, `--max-products` as the finder. It checks right away and shows what's there now; after that you're only told about listings that are new. `--no-check` skips the first check. |
-| `list` | Show every watch with its number, when it was last checked and how many listings matched, plus whether the daily check is on. |
-| `remove N [N ...]` | Remove watches by number. |
+| `add -f DECKLIST [filters]` | Add every card in a decklist, each as its own watch with the same filters. Same formats as the finder's `--file` (text, CSV/TSV, MTGO `.dek`); basic lands are skipped. A card you're already watching with the same filters is skipped. The first check covers all of them, so a big list takes a while. |
+| `list` | Show every watch with its number, when it was last checked, how many listings matched and which decklist it came from, plus whether the daily check is on. |
+| `remove N [N ...]` | Remove watches by number. `remove --from mydeck.txt` removes every watch added from that decklist, `remove --all` empties the list. |
 | `check [N ...]` | Check now (all watches, or only these numbers). `--notify` also sends a notification when something new shows up. |
 | `report` | Show the results of the last check. |
 | `schedule [HH:MM]` | Check every day at that time (default 09:00). If the Mac is asleep then, it checks when it wakes up. Running it again changes the time. |
@@ -295,6 +297,7 @@ Cardmarket 网站有 Cloudflare 反爬，API 又需要审核过的卖家账号�
 ```bash
 python3 mtg-foreign-signed-watch.py --zh add "Demonic Tutor" -l 法语 --signed   # 蹲法语签名的 Demonic Tutor
 python3 mtg-foreign-signed-watch.py --zh add "Sol Ring" -l jp,de --foil          # 蹲日语或德语闪的 Sol Ring
+python3 mtg-foreign-signed-watch.py --zh add -f mydeck.txt -l 法语 --signed     # 蹲整个卡表里的每张卡
 python3 mtg-foreign-signed-watch.py --zh list                                    # 查看在蹲什么
 python3 mtg-foreign-signed-watch.py --zh schedule 09:00                          # 每天 9 点自动检查
 ```
@@ -302,8 +305,9 @@ python3 mtg-foreign-signed-watch.py --zh schedule 09:00                         
 | 命令 | 作用 |
 | --- | --- |
 | `add 牌名 [过滤条件]` | 添加要蹲的卡。过滤参数和查询脚本一样：`-l`、`--foil`/`--nonfoil`、`--signed`/`--unsigned`、`--site`、`--fuzzy`、`--max-products`。添加后会马上查一次，显示现在已有的挂单；之后只提醒新出现的。加 `--no-check` 可以跳过这次检查。 |
-| `list` | 列出所有在蹲的卡：编号、上次检查时间、匹配到几条挂单，以及每日自动检查有没有开。 |
-| `remove 编号 [编号 ...]` | 按编号删除。 |
+| `add -f 卡表 [过滤条件]` | 把卡表里的每张卡都加进来，每张卡单独一条，过滤条件相同。支持的格式和查询脚本的 `--file` 一样（文本、CSV/TSV、MTGO `.dek`），基本地会跳过。已经用相同条件在蹲的卡会跳过。第一次检查会把所有卡都查一遍，卡多的话比较久。 |
+| `list` | 列出所有在蹲的卡：编号、上次检查时间、匹配到几条挂单、来自哪个卡表，以及每日自动检查有没有开。 |
+| `remove 编号 [编号 ...]` | 按编号删除。`remove --from mydeck.txt` 删除从这个卡表加进来的所有条目，`remove --all` 清空清单。 |
 | `check [编号 ...]` | 立刻检查（全部，或只查指定编号）。加 `--notify` 时有新挂单会弹通知。 |
 | `report` | 查看上次检查的结果。 |
 | `schedule [HH:MM]` | 每天在这个时间自动检查（默认 09:00）。到点时电脑在睡眠的话，唤醒后补查。再运行一次可以改时间。 |

@@ -9,8 +9,10 @@ Uses the same filters as mtg-foreign-signed-finder.py.
 Usage:
   python3 mtg-foreign-signed-watch.py add "Demonic Tutor" -l fr --signed
   python3 mtg-foreign-signed-watch.py add "Sol Ring" -l jp --foil
+  python3 mtg-foreign-signed-watch.py add -f mydeck.txt -l fr --signed   # every card in a decklist
   python3 mtg-foreign-signed-watch.py list
   python3 mtg-foreign-signed-watch.py remove 2
+  python3 mtg-foreign-signed-watch.py remove --from mydeck.txt
   python3 mtg-foreign-signed-watch.py check          # check everything now
   python3 mtg-foreign-signed-watch.py report         # show the last check's results
   python3 mtg-foreign-signed-watch.py schedule 09:00 # check every day at 9:00
@@ -216,31 +218,68 @@ def notify(title, message):
 
 # ---------------- commands ----------------
 def cmd_add(args):
-    data = load()
+    if bool(args.name) == bool(args.file):
+        sys.exit(T("Give a card name or --file DECKLIST (one of them).",
+                   "请输入牌名，或者用 --file 指定卡表（二选一）。"))
+    source = None
+    if args.file:
+        try:
+            cards, skipped = F.parse_decklist(args.file)
+        except (OSError, ValueError) as e:
+            sys.exit(T(f"Can't read the decklist: {e}", f"读不了卡表：{e}"))
+        names = [n for n, _ in cards]
+        if not names:
+            sys.exit(T(f"No cards found in {args.file}", f"{args.file} 里没找到卡"))
+        source = Path(args.file).name
+        print(T(f"Decklist {source}: {len(names)} card(s).", f"卡表 {source}：{len(names)} 张卡。")
+              + (T(" Skipping basic lands: " + ", ".join(skipped) + ".",
+                   " 跳过基本地：" + "、".join(skipped) + "。") if skipped else ""))
+    else:
+        names = [args.name]
+
     langs = args.langs
     if langs is None:  # same default as the finder: --signed = any language, else foreign only
         langs = list(F.LANGS) if args.signed == "signed" else list(F.FOREIGN)
     sites = {"all": ["tcg", "ck"], "tcg": ["tcg"], "tcgplayer": ["tcg"],
              "ck": ["ck"], "cardkingdom": ["ck"]}[args.site]
-    w = {"id": data["next_id"], "name": args.name, "langs": langs, "finish": args.finish,
-         "signed": args.signed, "sites": sites, "fuzzy": args.fuzzy,
-         "max_products": args.max_products, "added": datetime.now().strftime("%Y-%m-%d"), "seen": []}
     if args.signed == "signed":  # Card Kingdom doesn't sell signed cards
         sites = [x for x in sites if x != "ck"]
-        w["sites"] = sites
     if not sites:
         print(T("Card Kingdom doesn't sell signed cards, so this watch would never find anything.",
                 "Card Kingdom 不卖签名卡，这样蹲永远不会有结果。"))
         return
-    data["next_id"] += 1
-    data["watches"].append(w)
+
+    data = load()
+    same = lambda w, name: (w["name"].lower() == name.lower() and sorted(w["langs"]) == sorted(langs)
+                            and w["finish"] == args.finish and w["signed"] == args.signed
+                            and sorted(w["sites"]) == sorted(sites))
+    added, dupes = [], []
+    for name in names:
+        if any(same(w, name) for w in data["watches"]):
+            dupes.append(name)
+            continue
+        w = {"id": data["next_id"], "name": name, "langs": langs, "finish": args.finish,
+             "signed": args.signed, "sites": sites, "fuzzy": args.fuzzy,
+             "max_products": args.max_products, "added": datetime.now().strftime("%Y-%m-%d"),
+             "from": source, "seen": []}
+        data["next_id"] += 1
+        data["watches"].append(w)
+        added.append(w)
     save(data)
-    print(T(f"Added [{w['id']}]: {describe(w)} ({site_names(w)})",
-            f"已添加 [{w['id']}]：{describe(w)}（{site_names(w)}）"))
-    if args.no_check:
+    for w in added:
+        print(T(f"Added [{w['id']}]: {describe(w)} ({site_names(w)})",
+                f"已添加 [{w['id']}]：{describe(w)}（{site_names(w)}）"))
+    if dupes:
+        print(T("Already watching with the same filters, skipped: " + ", ".join(dupes),
+                "已经在蹲（条件相同），跳过：" + "、".join(dupes)))
+    if not added or args.no_check:
         return
-    print(T("Checking what's there right now...", "先查一下现在有没有..."))
-    run_checks(data, ids={w["id"]})
+    if len(added) > 1:
+        print(T(f"Checking all {len(added)} cards now to see what's there (this can take a while)...",
+                f"先把这 {len(added)} 张卡都查一遍，看看现在有没有（会比较久）..."))
+    else:
+        print(T("Checking what's there right now...", "先查一下现在有没有..."))
+    run_checks(data, ids={w["id"] for w in added})
     save(data)
     print(T("From now on you'll only be notified about listings that are new.",
             "之后只会提醒新出现的挂单。"))
@@ -258,8 +297,9 @@ def cmd_list(args):
         status = (T(f"last checked {last}, {w.get('last_count', 0)} listing(s)",
                     f"上次检查 {last}，{w.get('last_count', 0)} 条挂单") if last
                   else T("not checked yet", "还没检查过"))
-        print(T(f"[{w['id']}] {describe(w)}  ({site_names(w)})  - {status}",
-                f"[{w['id']}] {describe(w)}（{site_names(w)}）  {status}"))
+        src = T(f"  from {w['from']}", f"  来自 {w['from']}") if w.get("from") else ""
+        print(T(f"[{w['id']}] {describe(w)}  ({site_names(w)})  - {status}{src}",
+                f"[{w['id']}] {describe(w)}（{site_names(w)}）  {status}{src}"))
     print()
     if PLIST.exists():
         cal = plistlib.loads(PLIST.read_bytes()).get("StartCalendarInterval", {})
@@ -272,15 +312,20 @@ def cmd_list(args):
 
 def cmd_remove(args):
     data = load()
-    before = len(data["watches"])
-    gone = [w for w in data["watches"] if w["id"] in args.ids]
-    data["watches"] = [w for w in data["watches"] if w["id"] not in args.ids]
+    src = Path(args.source).name.lower() if args.source else None
+    if not (args.ids or src or args.all):
+        sys.exit(T("Say what to remove: numbers, --from DECKLIST or --all.",
+                   "请指定要删除的：编号、--from 卡表文件名，或 --all。"))
+    pick = lambda w: (args.all or w["id"] in args.ids
+                      or (src is not None and (w.get("from") or "").lower() == src))
+    gone = [w for w in data["watches"] if pick(w)]
+    data["watches"] = [w for w in data["watches"] if not pick(w)]
     save(data)
     for w in gone:
         print(T(f"Removed [{w['id']}] {describe(w)}", f"已删除 [{w['id']}] {describe(w)}"))
-    if len(data["watches"]) == before:
-        print(T("No watch with that number. Use 'list' to see the numbers.",
-                "没有这个编号，用 list 查看编号。"))
+    if not gone:
+        print(T("Nothing matched. Use 'list' to see the numbers and decklists.",
+                "没有匹配的条目，用 list 查看编号和卡表。"))
 
 
 def cmd_check(args):
@@ -366,8 +411,11 @@ def main():
                       "蹲卡：有符合条件的挂单时通知你"))
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    a = sub.add_parser("add", help=T("add a card to the watch list", "添加要蹲的卡"))
-    a.add_argument("name", help=T("English card name", "牌的英文名"))
+    a = sub.add_parser("add", help=T("add a card (or a whole decklist) to the watch list", "添加要蹲的卡（或整个卡表）"))
+    a.add_argument("name", nargs="?", help=T("English card name", "牌的英文名"))
+    a.add_argument("--file", "-f", metavar="DECKLIST",
+                   help=T("add every card in a decklist (.txt, .csv/.tsv, MTGO .dek), each as its own watch",
+                          "把卡表（.txt、.csv/.tsv、MTGO .dek）里的每张卡都加进来，每张卡单独一条"))
     a.add_argument("--lang", "-l", dest="langs", type=(Z.parse_langs if ZH else F.parse_langs), default=None,
                    help=T("languages, e.g. -l fr or -l fr,de,jp (default: non-English, or any with --signed)",
                           "语言，例如 -l 法语 或 -l fr,de,jp（默认外语；用 --signed 时默认任意语言）"))
@@ -387,8 +435,11 @@ def main():
 
     sub.add_parser("list", help=T("show the watch list", "查看蹲卡清单")).set_defaults(func=cmd_list)
 
-    r = sub.add_parser("remove", help=T("remove watches by number", "按编号删除"))
-    r.add_argument("ids", type=int, nargs="+")
+    r = sub.add_parser("remove", help=T("remove watches by number, by decklist, or all", "按编号、按卡表或全部删除"))
+    r.add_argument("ids", type=int, nargs="*")
+    r.add_argument("--from", dest="source", metavar="DECKLIST",
+                   help=T("remove every watch added from this decklist file", "删除从这个卡表加进来的所有条目"))
+    r.add_argument("--all", action="store_true", help=T("empty the watch list", "清空蹲卡清单"))
     r.set_defaults(func=cmd_remove)
 
     c = sub.add_parser("check", help=T("check now", "立刻检查"))
