@@ -57,7 +57,7 @@ python3 mtg-foreign-signed-finder.py "Lightning Bolt" -l en,jp --signed --foil  
 - Basic lands (including snow-covered ones and Wastes) are skipped.
 - Double-faced and split cards are searched by their front face, so `Delver of Secrets // Insectile Aberration` becomes `Delver of Secrets`.
 - Each card gets its own `# [3/23] Lightning Bolt (x4)` heading, then the usual per-site results. At the end, a summary lists which cards had results on which site and which had none. A card whose search hit an error is listed separately so you can re-run it on its own.
-- TCGplayer checks every printing one by one, so a whole deck takes a while (a 60-card deck is often 10 minutes or more). `--max-products` makes it faster, `--site ck` is near-instant.
+- TCGplayer checks every printing one by one, so a whole deck takes a while (about 15 to 20 seconds per card in testing, so a 20-card list is roughly 5 to 7 minutes). `--max-products` makes it faster, `--site ck` is near-instant.
 
 ### Site selection
 - `--site all` (default) searches TCGplayer and Card Kingdom.
@@ -228,7 +228,7 @@ python3 mtg-foreign-signed-finder-zh.py "Lightning Bolt" -l 英语,日语 --sign
 - 基本地（包括雪境基本地和 Wastes）会跳过。
 - 双面牌和分体牌按正面名字查，`Delver of Secrets // Insectile Aberration` 会按 `Delver of Secrets` 查。
 - 每张卡有一个 `# [3/23] Lightning Bolt（4 张）` 这样的标题，下面是平常的各网站结果。最后有一份汇总：哪些卡在哪家有结果、哪些没结果。查询出错的卡会单独列出来，方便单独再查。
-- TCGplayer 要逐个版本查，整副牌会比较久（60 张的套牌常常要 10 分钟以上）。加 `--max-products` 能快一些，`--site ck` 几乎是秒出。
+- TCGplayer 要逐个版本查，整副牌会比较久（实测每张卡大约 15 到 20 秒，20 种卡大概要 5 到 7 分钟）。加 `--max-products` 能快一些，`--site ck` 几乎是秒出。
 
 #### 选择网站
 - `--site all`（默认）查 TCGplayer 和 Card Kingdom。
