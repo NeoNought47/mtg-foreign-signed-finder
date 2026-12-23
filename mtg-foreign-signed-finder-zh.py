@@ -21,6 +21,7 @@ import re
 import sys
 import time
 from collections import Counter, defaultdict
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 from unicodedata import east_asian_width
@@ -266,6 +267,9 @@ def run_tcg(name, args):
     s = tcg_session()
     products = tcg_search(s, name, args.delay, args.max_products, args.fuzzy, args.debug)
     print(f"=== TCGplayer：找到 {len(products)} 个匹配的版本，逐个查挂单 ===")
+    site_rep = report_site(args, "tcg")
+    if site_rep is not None:
+        site_rep["total"] = len(products)
     if not products:
         print("没找到。检查牌名拼写（用英文名），或加 --fuzzy。")
         return 0
@@ -316,6 +320,21 @@ def run_tcg(name, args):
         if not groups and not signed_rows:
             continue
         found += 1
+        if site_rep is not None:
+            url = f"https://www.tcgplayer.com/product/{p['id']}"
+            for (lang, printing), g in sorted(groups.items()):
+                site_rep["rows"].append({"set": p["set"], "url": url,
+                                         "code": TCG_NAME_TO_CODE.get(lang, lang),
+                                         "foil": str(printing).lower() == "foil",
+                                         "n": g["n"], "qty": g["qty"], "price": g["min"]})
+            for x in signed_rows:
+                site_rep["rows"].append({"set": p["set"], "url": url, "signed": True,
+                                         "code": TCG_NAME_TO_CODE.get(x.get("language"), "?"),
+                                         "foil": str(x.get("printing", "")).lower() == "foil",
+                                         "price": float(x.get("price") or 0),
+                                         "condition": x.get("condition", ""),
+                                         "seller": x.get("sellerName", ""),
+                                         "title": listing_title(x)})
         progress("")
         print(f"\n[{p['set']}] {p['name']}")
         print(f"  https://www.tcgplayer.com/product/{p['id']}")
@@ -358,6 +377,8 @@ def run_ck(name, args):
     print(f"\n{describe_search('Card Kingdom', name, args)}")
     if args.signed == "signed":
         print("Card Kingdom 不卖签名卡，跳过。")
+        if report_site(args, "ck") is not None:
+            report_site(args, "ck")["note"] = "Card Kingdom 不卖签名卡，跳过。"
         return 0
     items = ck_load(args.cache_hours)
     matches = [it for it in items if name_matches(name, it.get("name", ""), args.fuzzy)]
@@ -384,6 +405,15 @@ def run_ck(name, args):
         is_foil = str(it.get("is_foil")).lower() == "true"
         if code in args.langs and finish_ok(is_foil, args.finish):
             foreign.append((code, is_foil, it))
+    site_rep = report_site(args, "ck")
+    if site_rep is not None:
+        site_rep["total"] = len(foreign)
+        for code, is_foil, it in foreign:
+            var = f" ({it['variation']})" if it.get("variation") else ""
+            site_rep["rows"].append({
+                "set": f"{it.get('edition')}{var}", "code": code, "foil": is_foil,
+                "url": f"https://www.cardkingdom.com/{str(it.get('url', '')).lstrip('/')}",
+                "price": float(it.get("price_retail") or 0), "stock": int(it.get("qty_retail") or 0)})
     if not foreign:
         print("没有符合条件的版本（语言按版本描述判断）。")
         return 0
@@ -498,6 +528,9 @@ def run_cm(name, args):
     if left_out:
         print(f"Cardmarket 没有{'、'.join(left_out)}的筛选，已略过。")
 
+    site_rep = report_site(args, "cm")
+    if site_rep is not None:
+        site_rep["total"] = len(matches)
     for p in matches:
         pid = p["idProduct"]
         set_name = sets.get(pid, (f"Cardmarket 系列 #{p.get('idExpansion')}", ""))[0]
@@ -513,11 +546,210 @@ def run_cm(name, args):
         for code in link_langs:
             label = f"{code} {LANGS[code][1]}：" if code else ""
             print(f"    {label}{cm_link(pid, code, args)}")
+        if site_rep is not None:
+            site_rep["rows"].append({
+                "set": f"{set_name}: {p['name']}" if p["name"].lower() != name.lower() else set_name,
+                "guide": " · ".join(parts),
+                "links": [(f"{c} {md_lang(c)}" if c else "", cm_link(pid, c, args)) for c in link_langs]})
     print(f"\nCardmarket 小结：列出 {len(matches)} 个版本（打开链接查看有没有货）。")
     return len(matches)
 
 
 MSG_CSV_NO_NAME = "CSV 里找不到牌名那一列。现有的列：{cols}"
+L = {
+    "lang": lambda c: LANGS[c][1] if c in LANGS else c,
+    "foil": "闪", "normal": "平", "colon": "：", "sep": "、",
+    "not_found": "没找到这张卡", "site_error": "**{site}**：出错（{e}）",
+    "tcg_some": "{total} 个版本里有 {n} 个有符合条件的挂单",
+    "tcg_none": "{total} 个版本里没有符合条件的挂单",
+    "tcg_head": "| 版本 | 语言 | 闪/平 | 挂单 / 张数 | 最低价 |",
+    "tcg_head_signed": "| 版本 | 语言 | 闪/平 | 价格 | 品相 | 卖家 | 卖家写的标题 |",
+    "listings": "{n} 条 / {qty} 张",
+    "ck_none": "没有符合条件的版本", "ck_some": "{n} 个符合条件的版本",
+    "ck_head": "| 版本 | 语言 | 闪/平 | 售价 | 库存 |",
+    "cm_some": "{n} 个版本，只给链接（打开查看有没有货）",
+    "cm_head": "| 版本 | 价格指导（所有语言合计） | 筛选好的链接 |", "open": "打开",
+    "cheapest": "最便宜：{set} {lang}{finish}，${price:.2f}（{site}）",
+    "non_english": "外语", "any_lang": "任意语言",
+    "finish_all": "闪平都看", "finish_foil": "只看闪", "finish_nonfoil": "只看平",
+    "signed_all": "签名不限", "signed_signed": "只看签名", "signed_unsigned": "排除签名",
+    "conditions": "语言：{lang} · {finish} · {signed} · 网站：{sites}",
+    "title": "{name} 外语/签名版本查询", "overview": "总览",
+    "card": "卡", "qty": "数量", "cheapest_col": "最便宜", "error_cell": "出错",
+    "qty_suffix": "（{qty} 张）", "saved": "已导出 Markdown：{path}",
+}
+
+
+# ---------------- Markdown report ----------------
+def md_cell(v) -> str:
+    return " ".join(str(v).split()).replace("|", "\\|")
+
+
+def md_lang(code: str) -> str:
+    return L["lang"](code)
+
+
+class Report:
+    """Collects results while searching, then writes them as Markdown tables."""
+
+    def __init__(self):
+        self.cards = []
+
+    def start(self, name, qty=1):
+        self.cards.append({"name": name, "qty": qty, "sites": {}})
+
+    def site(self, key):
+        if not self.cards:
+            self.start("?")
+        return self.cards[-1]["sites"].setdefault(
+            key, {"total": None, "rows": [], "note": "", "error": ""})
+
+
+def report_site(args, key):
+    rep = getattr(args, "report", None)
+    return rep.site(key) if rep is not None else None
+
+
+def cheapest(card):
+    """Lowest priced row on TCGplayer / Card Kingdom (in stock), or None."""
+    best = None
+    for key in ("tcg", "ck"):
+        for r in card["sites"].get(key, {}).get("rows", []):
+            if key == "ck" and not r.get("stock"):
+                continue
+            if r.get("price") and (best is None or r["price"] < best[1]["price"]):
+                best = (key, r)
+    return best
+
+
+def cheapest_text(card):
+    best = cheapest(card)
+    if not best:
+        return ""
+    key, r = best
+    return L["cheapest"].format(set=r["set"], lang=md_lang(r["code"]),
+                                finish=L["foil"] if r["foil"] else L["normal"],
+                                price=r["price"], site=SITE_TITLES[key])
+
+
+SITE_TITLES = {"tcg": "TCGplayer", "ck": "Card Kingdom", "cm": "Cardmarket"}
+
+
+def site_markdown(key, s):
+    out = []
+    if s["error"]:
+        return [L["site_error"].format(site=SITE_TITLES[key], e=md_cell(s["error"])), ""]
+    if s["note"]:
+        return [f"**{SITE_TITLES[key]}**{L['colon']}{s['note']}", ""]
+    rows, total = s["rows"], s["total"] or 0
+    if key == "tcg":
+        printings = len({r["url"] for r in rows})
+        if not total:
+            return [f"**TCGplayer**{L['colon']}{L['not_found']}", ""]
+        out.append(f"**TCGplayer**{L['colon']}" + (L["tcg_some"].format(total=total, n=printings)
+                                                     if rows else L["tcg_none"].format(total=total)))
+        if not rows:
+            return out + [""]
+        signed = any(r.get("signed") for r in rows)
+        out.append("")
+        out.append(L["tcg_head_signed"] if signed else L["tcg_head"])
+        out.append("| --- " * (7 if signed else 5) + "|")
+        last = None
+        for r in rows:
+            first = f"[{md_cell(r['set'])}]({r['url']})" if r["url"] != last else ""
+            last = r["url"]
+            fin = L["foil"] if r["foil"] else L["normal"]
+            if signed:
+                out.append(f"| {first} | {md_lang(r['code'])} | {fin} | ${r['price']:.2f} | "
+                           f"{md_cell(r['condition'])} | {md_cell(r['seller'])} | {md_cell(r['title'])} |")
+            else:
+                out.append(f"| {first} | {md_lang(r['code'])} | {fin} | "
+                           f"{L['listings'].format(n=r['n'], qty=r['qty'])} | ${r['price']:.2f} |")
+    elif key == "ck":
+        if not rows:
+            return [f"**Card Kingdom**{L['colon']}{L['ck_none']}", ""]
+        out.append(f"**Card Kingdom**{L['colon']}" + L["ck_some"].format(n=len(rows)))
+        out.append("")
+        out.append(L["ck_head"])
+        out.append("| --- " * 5 + "|")
+        for r in rows:
+            out.append(f"| [{md_cell(r['set'])}]({r['url']}) | {md_lang(r['code'])} | "
+                       f"{L['foil'] if r['foil'] else L['normal']} | ${r['price']:.2f} | {r['stock']} |")
+    elif key == "cm":
+        if not rows:
+            return [f"**Cardmarket**{L['colon']}{L['not_found']}", ""]
+        out.append(f"**Cardmarket**{L['colon']}" + L["cm_some"].format(n=len(rows)))
+        out.append("")
+        out.append(L["cm_head"])
+        out.append("| --- " * 3 + "|")
+        for r in rows:
+            links = " · ".join(f"[{md_cell(label) or L['open']}]({url})" for label, url in r["links"])
+            out.append(f"| {md_cell(r['set'])} | {md_cell(r['guide']) or '-'} | {links} |")
+    return out + [""]
+
+
+def conditions_text(args):
+    if set(args.langs) == set(FOREIGN):
+        lang = L["non_english"]
+    elif set(args.langs) == set(LANGS):
+        lang = L["any_lang"]
+    else:
+        lang = L["sep"].join(md_lang(c) for c in args.langs)
+    sites = [k for k in ("tcg", "ck") if args.site in ("all", k)]
+    if args.site == "cm" or args.cardmarket:
+        sites.append("cm")
+    return L["conditions"].format(
+        lang=lang, finish=L["finish_" + args.finish], signed=L["signed_" + args.signed],
+        sites=L["sep"].join(SITE_TITLES[k] for k in sites))
+
+
+def write_markdown(args):
+    rep = getattr(args, "report", None)
+    if rep is None or not args.markdown:
+        return
+    cards = rep.cards
+    title = cards[0]["name"] if len(cards) == 1 else Path(args.file).name if args.file else "MTG"
+    lines = [f"# {L['title'].format(name=title)}", "",
+             f"{datetime.now().strftime('%Y-%m-%d %H:%M')} · {conditions_text(args)}", ""]
+    if len(cards) > 1:
+        searched = [k for k in ("tcg", "ck", "cm") if any(k in c["sites"] for c in cards)]
+        lines += [f"## {L['overview']}", "",
+                  "| " + " | ".join([L["card"], L["qty"]] + [SITE_TITLES[k] for k in searched]
+                                    + [L["cheapest_col"]]) + " |",
+                  "| --- " * (3 + len(searched)) + "|"]
+        for c in cards:
+            cells = [md_cell(c["name"]), str(c["qty"])]
+            for k in searched:
+                s = c["sites"].get(k)
+                if s is None:
+                    cells.append("-")
+                elif s["error"]:
+                    cells.append(L["error_cell"])
+                elif s["note"]:
+                    cells.append("-")
+                elif k == "tcg":
+                    n = len({r["url"] for r in s["rows"]})
+                    cells.append(f"{n} / {s['total'] or 0}" if n else "0")
+                else:
+                    cells.append(str(len(s["rows"])))
+            best = cheapest(c)
+            cells.append(f"${best[1]['price']:.2f}" if best else "-")
+            lines.append("| " + " | ".join(cells) + " |")
+        lines.append("")
+    for c in cards:
+        if len(cards) > 1:
+            lines += [f"## {md_cell(c['name'])}" + (L["qty_suffix"].format(qty=c["qty"]) if c["qty"] > 1 else ""), ""]
+        for key in ("tcg", "ck", "cm"):
+            if key in c["sites"]:
+                lines += site_markdown(key, c["sites"][key])
+        text = cheapest_text(c)
+        if text:
+            lines += [text, ""]
+    path = Path(args.markdown).expanduser()
+    path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+    print(L["saved"].format(path=path))
+
+
 # ---------------- decklists ----------------
 BASIC_LANDS = {"plains", "island", "swamp", "mountain", "forest", "wastes",
                "snow-covered plains", "snow-covered island", "snow-covered swamp",
@@ -630,8 +862,10 @@ def parse_decklist(path):
     return list(merged.values()), skipped
 
 
-def search_card(name, args):
+def search_card(name, args, qty=1):
     """Run every selected site for one card. Returns {site: count, "errors": [...]}."""
+    if getattr(args, "report", None) is not None:
+        args.report.start(name, qty)
     r = {"errors": []}
     if args.site in ("all", "tcg"):
         try:
@@ -640,18 +874,24 @@ def search_card(name, args):
             progress("")
             print(f"TCGplayer 出错：{e}", file=sys.stderr)
             r["errors"].append("tcg")
+            if report_site(args, "tcg") is not None:
+                report_site(args, "tcg")["error"] = str(e)
     if args.site in ("all", "ck"):
         try:
             r["ck"] = run_ck(name, args)
         except Exception as e:
             print(f"Card Kingdom 出错：{e}", file=sys.stderr)
             r["errors"].append("ck")
+            if report_site(args, "ck") is not None:
+                report_site(args, "ck")["error"] = str(e)
     if args.site == "cm" or args.cardmarket:
         try:
             r["cm"] = run_cm(name, args)
         except Exception as e:
             print(f"Cardmarket 出错：{e}", file=sys.stderr)
             r["errors"].append("cm")
+            if report_site(args, "cm") is not None:
+                report_site(args, "cm")["error"] = str(e)
     return r
 
 
@@ -685,6 +925,8 @@ def main():
     ap.set_defaults(finish="all", signed="all")
     ap.add_argument("--cardmarket", "--cm", action="store_true",
                     help="同时查 Cardmarket（默认不查；Cardmarket 有反爬，给出套好筛选的链接）")
+    ap.add_argument("--markdown", "--md", metavar="文件",
+                    help="同时把结果导出成 Markdown 报告（带链接的表格），例如 --md 结果.md")
     ap.add_argument("--fuzzy", action="store_true", help="放宽名称匹配（包含即可）")
     ap.add_argument("--delay", type=float, default=0.7, help="每次请求间隔秒数")
     ap.add_argument("--max-products", type=int, default=80, help="TCGplayer 最多查几个版本 / Cardmarket 最多列几个版本")
@@ -700,8 +942,10 @@ def main():
         ap.error("牌名和 --file 只能二选一")
     if not args.file and not args.name:
         ap.error("请输入牌名，或者用 --file 指定卡表")
+    args.report = Report() if args.markdown else None
     if not args.file:
         search_card(args.name, args)
+        write_markdown(args)
         return
 
     try:
@@ -716,7 +960,8 @@ def main():
     results = []
     for i, (name, qty) in enumerate(cards, 1):
         print(f"\n{'#' * 70}\n# [{i}/{len(cards)}] {name}" + (f"（{qty} 张）" if qty > 1 else ""))
-        results.append((name, qty, search_card(name, args)))
+        results.append((name, qty, search_card(name, args, qty)))
+    write_markdown(args)
 
     print(f"\n{'=' * 70}\n批量汇总：共 {len(cards)} 张卡")
     if args.site == "cm":  # Cardmarket 只给链接，没法确认有没有货

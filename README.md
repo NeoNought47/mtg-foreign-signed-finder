@@ -104,6 +104,13 @@ python3 mtg-foreign-signed-finder.py -f ~/Downloads/moxfield_export.csv -l jp
 python3 mtg-foreign-signed-finder.py -f mydeck.txt --signed > results.txt
 ```
 
+**Save a Markdown report** with tables and clickable links (open it in Typora, Obsidian, VS Code, or paste it into Notion / GitHub):
+
+```bash
+python3 mtg-foreign-signed-finder.py "Ad Nauseam" --md ad-nauseam.md
+python3 mtg-foreign-signed-finder.py -f mydeck.txt -l jp --md mydeck-jp.md
+```
+
 **Watch for cards that aren't for sale yet** (Mac only, see [Watching cards](#watching-cards)):
 
 ```bash
@@ -195,6 +202,16 @@ python3 mtg-foreign-signed-watch.py remove 3                             # stop 
 - Each site ends with a one-line summary.
 - In a terminal, TCGplayer shows a progress line like `[3/15] Commander 2013` that updates in place. It is printed to stderr and hidden when output isn't a terminal, so redirecting to a file stays clean.
 
+### Markdown report
+`--markdown FILE` (or `--md FILE`) also saves the results as a Markdown file. The terminal output stays the same.
+- The top line has the date and the search conditions (languages, finish, signed, sites).
+- **TCGplayer** table: printing (linked), language, finish, listings / cards, lowest price. With `--signed`: price, condition, seller and the seller's title for each signed listing.
+- **Card Kingdom** table: printing (linked), language, finish, price, stock.
+- **Cardmarket** table (with `--cardmarket`): printing, price guide, filtered links.
+- A **Cheapest** line with the lowest priced match on TCGplayer or in-stock Card Kingdom.
+- With `-f`, the file starts with an **Overview** table: each card, its quantity, `printings with matches / printings` on TCGplayer, matching printings on Card Kingdom, and the cheapest price. Then one section per card.
+- The Chinese script writes the report in Chinese.
+
 ### Cardmarket
 Cardmarket's website is behind Cloudflare bot protection and its API needs an approved seller account, so the script **can't read Cardmarket listings** and can't tell whether a printing is in stock. What it does instead:
 - Finds every printing from Cardmarket's public product catalog, with set names from [Scryfall](https://scryfall.com). Art Series cards are left out. A few special printings Scryfall doesn't map show as `Cardmarket expansion #id`.
@@ -207,6 +224,7 @@ Cardmarket's website is behind Cloudflare bot protection and its API needs an ap
 
 | Option | Default | What it does |
 | --- | --- | --- |
+| `--markdown FILE`, `--md FILE` | off | Also save the results as a Markdown report, see [Markdown report](#markdown-report) |
 | `--max-products N` | 80 | Max number of printings to check on TCGplayer / list on Cardmarket |
 | `--delay SECONDS` | 0.7 | Pause between TCGplayer requests |
 | `--cache-hours H` | 12 | How long to reuse the downloaded Card Kingdom / Cardmarket files (`--ck-cache-hours` still works) |
@@ -363,6 +381,13 @@ python3 mtg-foreign-signed-finder-zh.py -f ~/Downloads/moxfield_export.csv -l �
 python3 mtg-foreign-signed-finder-zh.py -f mydeck.txt --signed > 结果.txt
 ```
 
+**导出 Markdown 报告**，带表格和可点的链接（用 Typora、Obsidian、VS Code 打开，或者贴进 Notion / GitHub）：
+
+```bash
+python3 mtg-foreign-signed-finder-zh.py "Ad Nauseam" --md ad-nauseam.md
+python3 mtg-foreign-signed-finder-zh.py -f mydeck.txt -l 日语 --md 卡表-日语.md
+```
+
 **蹲现在还没货的卡**（只支持 Mac，详见 [蹲卡](#蹲卡)）：
 
 ```bash
@@ -439,6 +464,16 @@ python3 mtg-foreign-signed-watch.py --zh remove 3                               
 - 每家网站最后有一行小结。
 - 在终端里运行时，TCGplayer 会显示一行原地刷新的进度，例如 `[3/15] Commander 2013`。这行输出到 stderr，输出重定向到文件时不显示，不会弄乱结果。
 
+#### Markdown 报告
+`--markdown 文件`（简写 `--md 文件`）会把结果另存成 Markdown 文件，终端里的输出不变。
+- 开头一行是查询时间和条件（语言、闪/平、签名、网站）。
+- **TCGplayer** 表格：版本（带链接）、语言、闪/平、挂单 / 张数、最低价。加 `--signed` 时每条签名挂单一行：价格、品相、卖家、卖家写的标题。
+- **Card Kingdom** 表格：版本（带链接）、语言、闪/平、售价、库存。
+- **Cardmarket** 表格（加 `--cardmarket` 时）：版本、价格指导、筛选好的链接。
+- 最后一行**最便宜**：TCGplayer 或 Card Kingdom 有库存的结果里最低的价格。
+- 用 `-f` 批量查询时，文件开头先有一张**总览**表：每张卡、数量、TCGplayer 上 `有结果的版本数 / 总版本数`、Card Kingdom 符合条件的版本数、最便宜的价格。后面每张卡一节。
+- 英文脚本导出英文报告，中文脚本导出中文报告。
+
 #### Cardmarket
 Cardmarket 网站有 Cloudflare 反爬，API 又需要审核过的卖家账号，所以脚本**读不到 Cardmarket 的挂单**，也没法知道某个版本有没有货。它做的是：
 - 从 Cardmarket 公开的商品目录里找出所有版本，系列名来自 [Scryfall](https://scryfall.com)。Art Series 艺术卡会被排除。少数 Scryfall 没对应上的特殊版本显示为 `Cardmarket 系列 #编号`。
@@ -451,6 +486,7 @@ Cardmarket 网站有 Cloudflare 反爬，API 又需要审核过的卖家账号�
 
 | 参数 | 默认值 | 作用 |
 | --- | --- | --- |
+| `--markdown 文件`、`--md 文件` | 关 | 同时把结果导出成 Markdown 报告，见 [Markdown 报告](#markdown-报告) |
 | `--max-products N` | 80 | TCGplayer 最多查几个版本 / Cardmarket 最多列几个版本 |
 | `--delay 秒数` | 0.7 | TCGplayer 每次请求的间隔 |
 | `--cache-hours 小时` | 12 | Card Kingdom / Cardmarket 下载的数据缓存多久（旧的 `--ck-cache-hours` 也能用） |
