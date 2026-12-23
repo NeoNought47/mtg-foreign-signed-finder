@@ -141,7 +141,7 @@ python3 mtg-foreign-signed-watch.py remove 3                             # stop 
   - **MTGO `.dek`** files.
 - The same card in several sections (e.g. main deck and sideboard) is searched once, with the quantities added up.
 - Basic lands (including snow-covered ones and Wastes) are skipped.
-- Double-faced and split cards are searched by their front face, so `Delver of Secrets // Insectile Aberration` becomes `Delver of Secrets`.
+- Double-faced and split cards are searched by their front face, so `Delver of Secrets // Insectile Aberration` (or with a single `/`) becomes `Delver of Secrets`.
 - Each card gets its own `# [3/23] Lightning Bolt (x4)` heading, then the usual per-site results. At the end, a summary lists which cards had results on which site and which had none. A card whose search hit an error is listed separately so you can re-run it on its own.
 - TCGplayer checks every printing one by one, so a whole deck takes a while (about 15 to 20 seconds per card in testing, so a 20-card list is roughly 5 to 7 minutes). `--max-products` makes it faster, `--site ck` is near-instant.
 
@@ -400,7 +400,7 @@ python3 mtg-foreign-signed-watch.py --zh remove 3                               
   - **MTGO 的 `.dek`** 文件。
 - 同一张卡出现在多个分区（比如主牌和备牌）只查一次，数量会加在一起。
 - 基本地（包括雪境基本地和 Wastes）会跳过。
-- 双面牌和分体牌按正面名字查，`Delver of Secrets // Insectile Aberration` 会按 `Delver of Secrets` 查。
+- 双面牌和分体牌按正面名字查，`Delver of Secrets // Insectile Aberration`（或者用单斜杠 `/`）会按 `Delver of Secrets` 查。
 - 每张卡有一个 `# [3/23] Lightning Bolt（4 张）` 这样的标题，下面是平常的各网站结果。最后有一份汇总：哪些卡在哪家有结果、哪些没结果。查询出错的卡会单独列出来，方便单独再查。
 - TCGplayer 要逐个版本查，整副牌会比较久（实测每张卡大约 15 到 20 秒，20 种卡大概要 5 到 7 分钟）。加 `--max-products` 能快一些，`--site ck` 几乎是秒出。
 

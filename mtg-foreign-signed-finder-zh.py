@@ -538,7 +538,7 @@ def clean_card_name(s: str) -> str:
     s = re.sub(r"\s+\*[A-Za-z]+\*", "", s)                       # *F* *E* foil markers
     s = re.sub(r"\s*\[[^\]]*\]", "", s)                          # [SET]
     s = re.sub(r"\s+\([A-Za-z0-9_-]{2,8}\)(\s+\S+)?\s*$", "", s)  # (SET) 123
-    s = s.split(" // ")[0]                                       # double-faced / split: front face
+    s = re.split(r"\s+//?\s+", s)[0]                             # double-faced / split: front face (" // " or " / ")
     return " ".join(s.split())
 
 
